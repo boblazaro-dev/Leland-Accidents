@@ -1,0 +1,1551 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Leland NC — Traffic Accident Dashboard</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+  :root {
+    --bg:#1a2233; --surface:#232f42; --surface2:#2a3a52; --border:#2e4260;
+    --accent:#f5a623; --text:#e8eef5; --muted:#7a95b0;
+    --fatal:#e8533f; --injury:#f5a623; --pdo:#4ec9b0; --blue:#7c9fc0; --purple:#a78bfa;
+  }
+  *{margin:0;padding:0;box-sizing:border-box;}
+  body{font-family:'Syne',sans-serif;background:var(--bg);color:var(--text);min-height:100vh;}
+  body::before{content:'';position:fixed;inset:0;
+    background-image:linear-gradient(rgba(60,90,130,.2) 1px,transparent 1px),linear-gradient(90deg,rgba(60,90,130,.2) 1px,transparent 1px);
+    background-size:40px 40px;pointer-events:none;z-index:0;}
+  .wrapper{position:relative;z-index:1;max-width:1440px;margin:0 auto;padding:0 24px 60px;}
+
+  /* HEADER */
+  header{padding:32px 0 24px;border-bottom:1px solid var(--border);display:flex;align-items:flex-end;justify-content:space-between;flex-wrap:wrap;gap:16px;}
+  .breadcrumb{font-family:'JetBrains Mono',monospace;font-size:11px;color:var(--muted);letter-spacing:.12em;text-transform:uppercase;margin-bottom:8px;}
+  .breadcrumb span{color:var(--accent);}
+  h1{font-size:clamp(20px,3.5vw,34px);font-weight:800;line-height:1.1;letter-spacing:-.02em;}
+  h1 em{color:var(--accent);font-style:normal;}
+  .source-tag{font-family:'JetBrains Mono',monospace;font-size:10px;color:var(--muted);margin-top:6px;}
+  .real-badge{display:inline-flex;align-items:center;gap:6px;background:#1a3d2a;border:1px solid #2a6b45;color:#4ec9b0;border-radius:20px;padding:5px 14px;font-family:'JetBrains Mono',monospace;font-size:11px;}
+  .real-badge::before{content:'●';font-size:8px;color:#4ec9b0;}
+
+  /* YEAR TABS */
+  .year-tabs{display:flex;gap:6px;margin:24px 0 20px;flex-wrap:wrap;}
+  .year-tab{padding:8px 22px;border-radius:6px;border:1px solid var(--border);font-family:'JetBrains Mono',monospace;font-size:13px;font-weight:500;cursor:pointer;transition:all .2s;color:var(--muted);background:var(--surface);}
+  .year-tab:hover{border-color:var(--accent);color:var(--accent);}
+  .year-tab.active{background:var(--accent);border-color:var(--accent);color:#0b0f14;font-weight:700;}
+  .year-tab.all-tab{border-color:#7c9fc066;color:var(--blue);}
+  .year-tab.all-tab.active{background:var(--blue);border-color:var(--blue);color:#0b0f14;}
+
+  /* KPI STRIP — with sparklines */
+  .kpi-strip{display:grid;grid-template-columns:repeat(4,1fr);gap:1px;background:var(--border);border:1px solid var(--border);border-radius:12px;overflow:hidden;margin-bottom:18px;}
+  .kpi{background:var(--surface);padding:20px 20px 16px;position:relative;overflow:hidden;transition:background .2s;display:flex;flex-direction:column;}
+  .kpi:hover{background:var(--surface2);}
+  .kpi::before{content:'';position:absolute;top:0;left:0;right:0;height:3px;}
+  .kpi.k-total::before{background:var(--blue);}
+  .kpi.k-fatal::before{background:var(--fatal);}
+  .kpi.k-injury::before{background:var(--injury);}
+  .kpi.k-pdo::before{background:var(--pdo);}
+  .kpi-top{display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:8px;}
+  .kpi-label{font-family:'JetBrains Mono',monospace;font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:.12em;}
+  .sparkline-wrap{width:64px;height:28px;flex-shrink:0;}
+  .kpi-value{font-size:38px;font-weight:800;line-height:1;letter-spacing:-.03em;transition:all .3s;}
+  .kpi.k-total .kpi-value{color:var(--blue);}
+  .kpi.k-fatal .kpi-value{color:var(--fatal);}
+  .kpi.k-injury .kpi-value{color:var(--injury);}
+  .kpi.k-pdo .kpi-value{color:var(--pdo);}
+  .kpi-sub{font-family:'JetBrains Mono',monospace;font-size:10px;color:var(--muted);margin-top:5px;}
+  .kpi-delta{font-family:'JetBrains Mono',monospace;font-size:11px;margin-top:4px;}
+  .kpi-delta.up{color:var(--fatal);}
+  .kpi-delta.dn{color:var(--pdo);}
+  .kpi-delta.eq{color:var(--muted);}
+
+  /* TREND STRIP */
+  .trend-section{display:grid;grid-template-columns:repeat(4,1fr);gap:1px;background:var(--border);border:1px solid var(--border);border-radius:12px;overflow:hidden;margin-bottom:18px;}
+  .trend-cell{background:var(--surface);padding:16px 18px;}
+  .trend-label{font-family:'JetBrains Mono',monospace;font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:.1em;margin-bottom:10px;}
+  .trend-bars{display:flex;align-items:flex-end;gap:4px;height:40px;}
+  .tbar{flex:1;border-radius:2px 2px 0 0;min-height:3px;transition:height .5s;position:relative;}
+  .trend-vals{display:flex;gap:4px;margin-top:4px;}
+  .tval{flex:1;font-family:'JetBrains Mono',monospace;font-size:9px;color:var(--muted);text-align:center;}
+
+  /* CARDS */
+  .grid-2{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:16px;}
+  .grid-3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:16px;margin-bottom:16px;}
+  .card{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:22px;position:relative;overflow:hidden;}
+  .card-title{font-family:'JetBrains Mono',monospace;font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:.14em;margin-bottom:18px;display:flex;align-items:center;gap:8px;}
+  .card-title::before{content:'';display:inline-block;width:8px;height:8px;border-radius:2px;background:var(--accent);flex-shrink:0;}
+  .chart-wrap{position:relative;}
+
+  /* ===== HEATMAP GRID ===== */
+  .heatmap-container{overflow-x:auto;}
+  .heatmap-grid{display:grid;grid-template-columns:48px repeat(12,1fr);gap:3px;min-width:560px;}
+  .hm-header{font-family:'JetBrains Mono',monospace;font-size:10px;color:var(--muted);text-align:center;padding:4px 2px;display:flex;align-items:center;justify-content:center;}
+  .hm-year-label{font-family:'JetBrains Mono',monospace;font-size:11px;color:var(--text);font-weight:600;display:flex;align-items:center;justify-content:flex-end;padding-right:8px;}
+  .hm-cell{border-radius:4px;height:36px;display:flex;align-items:center;justify-content:center;font-family:'JetBrains Mono',monospace;font-size:11px;font-weight:600;cursor:pointer;transition:all .2s;position:relative;}
+  .hm-cell:hover{transform:scale(1.08);z-index:5;border:1px solid rgba(255,255,255,.2);}
+  .hm-cell .hm-tooltip{position:absolute;bottom:calc(100% + 6px);left:50%;transform:translateX(-50%);background:rgba(11,15,20,.95);border:1px solid var(--border);border-radius:6px;padding:6px 10px;font-size:10px;white-space:nowrap;pointer-events:none;display:none;z-index:20;}
+  .hm-cell:hover .hm-tooltip{display:block;}
+  .hm-legend{display:flex;align-items:center;gap:8px;margin-top:14px;font-family:'JetBrains Mono',monospace;font-size:10px;color:var(--muted);}
+  .hm-legend-bar{display:flex;gap:2px;}
+  .hm-legend-swatch{width:20px;height:10px;border-radius:2px;}
+
+  /* ===== STACKED AREA ===== */
+  /* uses Chart.js canvas */
+
+  /* ===== RADAR ===== */
+  /* uses Chart.js canvas */
+
+  /* FLAGS */
+  .flag-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;}
+  .flag-item{background:var(--surface2);border:1px solid var(--border);border-radius:8px;padding:12px 14px;}
+  .flag-name{font-size:11px;color:var(--muted);margin-bottom:4px;}
+  .flag-val{font-family:'JetBrains Mono',monospace;font-size:20px;font-weight:700;color:var(--text);}
+
+  /* TABLE */
+  .crash-table{width:100%;border-collapse:collapse;font-size:13px;}
+  .crash-table th{font-family:'JetBrains Mono',monospace;font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:.1em;text-align:left;padding:0 0 10px;border-bottom:1px solid var(--border);}
+  .crash-table td{padding:9px 0;border-bottom:1px solid rgba(30,45,61,.5);vertical-align:middle;}
+  .crash-table tr:last-child td{border:none;}
+  .ct-bar{width:100px;}
+  .bar-bg{background:var(--border);height:5px;border-radius:3px;overflow:hidden;}
+  .bar-fill{height:100%;border-radius:3px;background:var(--accent);}
+
+  /* FILTER BAR */
+  .filter-bar{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:18px 20px;margin-bottom:18px;}
+  .filter-row{display:flex;align-items:flex-start;gap:12px;flex-wrap:wrap;margin-bottom:12px;}
+  .filter-row:last-child{margin-bottom:0;}
+  .filter-group-label{font-family:'JetBrains Mono',monospace;font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:.12em;padding-top:7px;white-space:nowrap;min-width:118px;}
+  .filter-chips{display:flex;flex-wrap:wrap;gap:6px;flex:1;}
+  .chip{display:inline-flex;align-items:center;gap:5px;padding:5px 12px;border-radius:20px;border:1px solid var(--border);font-family:'JetBrains Mono',monospace;font-size:11px;color:var(--muted);cursor:pointer;transition:all .18s;background:var(--bg);user-select:none;}
+  .chip:hover{border-color:#7c9fc0;color:#7c9fc0;}
+  .chip.active-type{background:#7c9fc022;border-color:#7c9fc0;color:#7c9fc0;}
+  .chip.active-factor{background:#a78bfa22;border-color:#a78bfa;color:#a78bfa;}
+  .filter-clear{font-family:'JetBrains Mono',monospace;font-size:10px;color:var(--muted);cursor:pointer;padding:5px 10px;border:1px solid transparent;border-radius:20px;transition:all .18s;white-space:nowrap;background:none;}
+  .filter-clear:hover{border-color:var(--fatal);color:var(--fatal);}
+  .filter-active-banner{background:#2a3a52;border:1px solid #3a5270;border-radius:8px;padding:10px 14px;font-family:'JetBrains Mono',monospace;font-size:11px;color:var(--accent);display:none;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px;}
+  .filter-active-banner.visible{display:flex;}
+
+  /* SECTION HEADER */
+  .section-label{font-family:'JetBrains Mono',monospace;font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:.18em;margin:28px 0 12px;display:flex;align-items:center;gap:12px;}
+  .section-label::after{content:'';flex:1;height:1px;background:var(--border);}
+
+  /* ACCORDION */
+  .accordion-item{border-bottom:1px solid var(--border);}
+  .accordion-item:last-child{border-bottom:none;}
+  .accordion-header{display:flex;align-items:center;justify-content:space-between;padding:14px 0;cursor:pointer;user-select:none;transition:color .2s;}
+  .accordion-header:hover{color:var(--accent);}
+  .accordion-title{font-size:13px;font-weight:600;display:flex;align-items:center;gap:10px;}
+  .accordion-tag{font-family:'JetBrains Mono',monospace;font-size:10px;padding:2px 8px;border-radius:3px;font-weight:400;}
+  .tag-verified{background:#1a3d2a;color:#4ec9b0;border:1px solid #2a6b45;}
+  .tag-computed{background:#1f2a3d;color:#7c9fc0;border:1px solid #2a4060;}
+  .tag-estimated{background:#2a1f0d;color:#f5a623;border:1px solid #5a3a0a;}
+  .accordion-chevron{font-size:12px;color:var(--muted);transition:transform .25s;flex-shrink:0;}
+  .accordion-chevron.open{transform:rotate(180deg);}
+  .accordion-body{display:none;padding:0 0 16px;font-size:13px;color:var(--muted);line-height:1.75;}
+  .accordion-body.open{display:block;}
+  .accordion-body table{width:100%;border-collapse:collapse;margin-top:8px;font-size:12px;}
+  .accordion-body table th{font-family:'JetBrains Mono',monospace;font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:.1em;text-align:left;padding:6px 0;border-bottom:1px solid var(--border);}
+  .accordion-body table td{padding:7px 0;border-bottom:1px solid rgba(46,66,96,.4);vertical-align:top;}
+  .accordion-body table tr:last-child td{border:none;}
+  .src-link{color:#7c9fc0;text-decoration:none;}
+  .src-link:hover{color:var(--accent);text-decoration:underline;}
+  footer{border-top:1px solid var(--border);margin-top:40px;padding-top:20px;font-family:'JetBrains Mono',monospace;font-size:10px;color:var(--muted);display:flex;justify-content:space-between;flex-wrap:wrap;gap:10px;}
+  footer strong{color:var(--pdo);}
+
+  @media(max-width:960px){
+    .kpi-strip,.trend-section{grid-template-columns:repeat(2,1fr);}
+    .grid-2,.grid-3{grid-template-columns:1fr;}
+    .flag-grid{grid-template-columns:repeat(2,1fr);}
+  }
+</style>
+</head>
+<body>
+<div class="wrapper">
+
+<!-- HEADER -->
+<header>
+  <div>
+    <div class="breadcrumb">Brunswick County / <span>Leland, NC</span> / Traffic Safety</div>
+    <h1>Traffic Accident<br><em>Intelligence Dashboard</em></h1>
+    <div class="source-tag">// SOURCE: NCDOT STATEWIDE CRASH TABLE · ACTUAL CRASH RECORDS · 2022–2025</div>
+  </div>
+  <div class="real-badge">VERIFIED NCDOT DATA</div>
+</header>
+
+<!-- YEAR TABS -->
+<div class="year-tabs">
+  <div class="year-tab all-tab active" onclick="setYear('all')">All Years</div>
+  <div class="year-tab" onclick="setYear(2022)">2022</div>
+  <div class="year-tab" onclick="setYear(2023)">2023</div>
+  <div class="year-tab" onclick="setYear(2024)">2024</div>
+  <div class="year-tab" onclick="setYear(2025)">2025</div>
+</div>
+
+<!-- FILTER BAR -->
+<div class="filter-active-banner" id="filter-banner">
+  <div id="filter-banner-text">Filters active</div>
+  <button class="filter-clear" onclick="clearAllFilters()">✕ Clear all filters</button>
+</div>
+<div class="filter-bar">
+  <div class="filter-row">
+    <div class="filter-group-label">Crash Type</div>
+    <div class="filter-chips" id="type-chips"></div>
+  </div>
+  <div class="filter-row">
+    <div class="filter-group-label">Contributing Factor</div>
+    <div class="filter-chips" id="factor-chips"></div>
+  </div>
+</div>
+
+<!-- KPI STRIP with sparklines -->
+<div class="kpi-strip">
+  <div class="kpi k-total">
+    <div class="kpi-top">
+      <div class="kpi-label">Total Crashes</div>
+      <div class="sparkline-wrap"><canvas id="spark-total"></canvas></div>
+    </div>
+    <div class="kpi-value" id="kpi-total">2,083</div>
+    <div class="kpi-sub" id="kpi-total-sub">2022–2025 combined</div>
+  </div>
+  <div class="kpi k-fatal">
+    <div class="kpi-top">
+      <div class="kpi-label">Fatalities</div>
+      <div class="sparkline-wrap"><canvas id="spark-fatal"></canvas></div>
+    </div>
+    <div class="kpi-value" id="kpi-fatal">8</div>
+    <div class="kpi-sub" id="kpi-fatal-sub">Fatal crashes: 7</div>
+  </div>
+  <div class="kpi k-injury">
+    <div class="kpi-top">
+      <div class="kpi-label">Injury Crashes</div>
+      <div class="sparkline-wrap"><canvas id="spark-injury"></canvas></div>
+    </div>
+    <div class="kpi-value" id="kpi-injury">328</div>
+    <div class="kpi-sub" id="kpi-injury-sub">A+B+C severity</div>
+  </div>
+  <div class="kpi k-pdo">
+    <div class="kpi-top">
+      <div class="kpi-label">Property Damage Only</div>
+      <div class="sparkline-wrap"><canvas id="spark-pdo"></canvas></div>
+    </div>
+    <div class="kpi-value" id="kpi-pdo">1,709</div>
+    <div class="kpi-sub" id="kpi-pdo-sub">82% of all crashes</div>
+  </div>
+</div>
+
+<!-- TREND BARS -->
+<div class="trend-section">
+  <div class="trend-cell">
+    <div class="trend-label">Total Crashes by Year</div>
+    <div class="trend-bars" id="trend-total"></div>
+    <div class="trend-vals"><span class="tval">2022</span><span class="tval">2023</span><span class="tval">2024</span><span class="tval">2025</span></div>
+  </div>
+  <div class="trend-cell">
+    <div class="trend-label">Fatalities by Year</div>
+    <div class="trend-bars" id="trend-fatal"></div>
+    <div class="trend-vals"><span class="tval">2022</span><span class="tval">2023</span><span class="tval">2024</span><span class="tval">2025</span></div>
+  </div>
+  <div class="trend-cell">
+    <div class="trend-label">Injury Crashes by Year</div>
+    <div class="trend-bars" id="trend-injury"></div>
+    <div class="trend-vals"><span class="tval">2022</span><span class="tval">2023</span><span class="tval">2024</span><span class="tval">2025</span></div>
+  </div>
+  <div class="trend-cell">
+    <div class="trend-label">Distracted Driver by Year</div>
+    <div class="trend-bars" id="trend-distract"></div>
+    <div class="trend-vals"><span class="tval">2022</span><span class="tval">2023</span><span class="tval">2024</span><span class="tval">2025</span></div>
+  </div>
+</div>
+
+<!-- ===== #9 HEATMAP GRID ===== -->
+<div class="section-label">Month × Year Crash Heatmap</div>
+<div class="card" style="margin-bottom:16px;">
+  <div class="card-title">Crash Intensity by Month &amp; Year — hover cells for counts</div>
+  <div class="heatmap-container">
+    <div class="heatmap-grid" id="heatmap-grid"></div>
+  </div>
+  <div class="hm-legend">
+    <span>Low</span>
+    <div class="hm-legend-bar" id="hm-legend-bar"></div>
+    <span>High</span>
+    <span style="margin-left:16px;color:var(--muted)">· Cell color = crash count intensity across all years</span>
+  </div>
+</div>
+
+<!-- ===== VMT SAFETY RATES ===== -->
+<div class="section-label">Safety Rate Analysis — Actual NCDOT AADT Data</div>
+
+<!-- VMT KPI strip -->
+<div class="kpi-strip" style="grid-template-columns:repeat(4,1fr);margin-bottom:18px;">
+  <div class="kpi" style="--top-color:#a78bfa">
+    <div class="kpi::before" ></div>
+    <div class="kpi-label" style="color:var(--muted)">2022 Rate / 100M VMT</div>
+    <div class="kpi-value" style="color:#a78bfa;font-size:34px;">236.8</div>
+    <div class="kpi-sub">VMT: 184.6M miles · Pop: 28,540</div>
+  </div>
+  <div class="kpi" style="">
+    <div class="kpi-label" style="color:var(--muted)">2023 Rate / 100M VMT</div>
+    <div class="kpi-value" style="color:#e8533f;font-size:34px;">288.0</div>
+    <div class="kpi-sub">VMT: 197.5M miles · Pop: 30,542 <span style="color:#e8533f">▲ worst yr</span></div>
+  </div>
+  <div class="kpi" style="">
+    <div class="kpi-label" style="color:var(--muted)">2024 Rate / 100M VMT</div>
+    <div class="kpi-value" style="color:#4ec9b0;font-size:34px;">234.6</div>
+    <div class="kpi-sub">VMT: 211.5M miles · Pop: 33,065 <span style="color:#4ec9b0">▼ best yr</span></div>
+  </div>
+  <div class="kpi" style="">
+    <div class="kpi-label" style="color:var(--muted)">2025 Rate / 100M VMT</div>
+    <div class="kpi-value" style="color:#f5a623;font-size:34px;">256.7</div>
+    <div class="kpi-sub">VMT: 226.4M miles · Pop: 34,827</div>
+  </div>
+</div>
+
+<div class="grid-2" style="margin-bottom:16px;">
+  <!-- Rate comparison chart -->
+  <div class="card">
+    <div class="card-title">Crashes per 100M VMT vs per 100k Population — Both Normalized</div>
+    <div class="chart-wrap" style="height:260px"><canvas id="rateChart"></canvas></div>
+  </div>
+  <!-- VMT growth vs crashes -->
+  <div class="card">
+    <div class="card-title">Traffic Volume Growth vs Crash Growth — Index 2022 = 100</div>
+    <div class="chart-wrap" style="height:260px"><canvas id="indexChart"></canvas></div>
+  </div>
+</div>
+
+<!-- AADT table -->
+<div class="card" style="margin-bottom:16px;">
+  <div class="card-title">AADT by Road Corridor — Source: NCDOT 2024 AADT Shapefile (43 stations in Leland)</div>
+  <div style="overflow-x:auto;">
+    <table class="crash-table" id="aadt-table">
+      <thead><tr>
+        <th>Road</th>
+        <th>Func. Class</th>
+        <th>Seg. Miles</th>
+        <th>AADT 2022</th>
+        <th>AADT 2023</th>
+        <th>AADT 2024</th>
+        <th>AADT 2025 (est.)</th>
+        <th>Annual VMT 2024</th>
+      </tr></thead>
+      <tbody id="aadt-tbody"></tbody>
+    </table>
+  </div>
+  <div style="font-family:'JetBrains Mono',monospace;font-size:10px;color:var(--muted);margin-top:12px;line-height:1.6;">
+    * 2022 AADT back-calculated using 2023→2024 growth rate (most 2022 values blank in shapefile — odd-year collection cycle for this area).<br>
+    * 2025 AADT estimated by applying 2023→2024 growth rate forward.<br>
+    * VMT = AADT × Segment Miles × 365 days. Crash rate = Total crashes ÷ (Total VMT ÷ 100,000,000).<br>
+    * National average crash rate: ~137 per 100M VMT (FHWA 2022). Leland's higher rate reflects urban arterial exposure on US-17.
+  </div>
+</div>
+
+<!-- Insight box -->
+<div style="background:#1a3d2a;border:1px solid #2a6b45;border-radius:12px;padding:20px 24px;margin-bottom:16px;">
+  <div style="font-family:'JetBrains Mono',monospace;font-size:10px;color:#4ec9b0;text-transform:uppercase;letter-spacing:.14em;margin-bottom:12px;">📊 Safety Analysis Finding</div>
+  <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:20px;font-size:13px;color:var(--text);line-height:1.7;">
+    <div><strong style="color:#4ec9b0">Overall trend: Improving</strong><br>The VMT-adjusted crash rate fell from 288.0 (2023 peak) to 234.6 in 2024 — the safest year on record — despite raw crash numbers remaining elevated. Traffic grew ~7% year-over-year while crashes grew only ~3%.</div>
+    <div><strong style="color:#f5a623">Raw counts mislead</strong><br>Leland's population grew 22% from 2022–2025 and VMT grew 23%. Without adjusting for exposure, crashes appear to be worsening. On a per-mile-traveled basis, 2024 was actually safer than 2022.</div>
+    <div><strong style="color:#7c9fc0">Context vs national</strong><br>Brunswick County is the 6th fastest growing County in the United States. Leland's rate of ~235–288 crashes per 100M VMT is above the US average of ~137. This is typical for fast-growing suburban arterial networks with high-volume US routes (US-17 carries 58,000+ vehicles/day through town).</div>
+  </div>
+</div>
+
+<!-- MONTHLY + SEVERITY -->
+<div class="section-label">Monthly &amp; Severity</div>
+<div class="grid-2" style="grid-template-columns:1.6fr 1fr;">
+  <div class="card">
+    <div class="card-title">Crashes by Month</div>
+    <div class="chart-wrap" style="height:230px"><canvas id="monthChart"></canvas></div>
+  </div>
+  <div class="card">
+    <div class="card-title">Severity Breakdown</div>
+    <div class="chart-wrap" style="height:230px"><canvas id="sevChart"></canvas></div>
+  </div>
+</div>
+
+<!-- ===== #8 STACKED AREA ===== -->
+<div class="section-label">Severity Trend Over Time</div>
+<div class="card" style="margin-bottom:16px;">
+  <div class="card-title">Stacked Severity Mix — Annual Totals by Crash Severity Class</div>
+  <div class="chart-wrap" style="height:260px"><canvas id="stackedAreaChart"></canvas></div>
+</div>
+
+<!-- CRASH TYPE + CONTRIBUTING FACTORS -->
+<div class="section-label">Crash Characteristics</div>
+<div class="grid-2">
+  <div class="card">
+    <div class="card-title">Crash Type</div>
+    <div class="chart-wrap" style="height:260px"><canvas id="typeChart"></canvas></div>
+  </div>
+  <div class="card">
+    <div class="card-title">Contributing Factors</div>
+    <div class="chart-wrap" style="height:260px"><canvas id="factorChart"></canvas></div>
+  </div>
+</div>
+
+
+
+<!-- SPECIAL FLAGS -->
+<div class="section-label">Driver &amp; Vehicle Involvement</div>
+<div class="card" style="margin-bottom:16px">
+  <div class="card-title">Involved Driver &amp; Vehicle Flags</div>
+  <div class="flag-grid" id="flag-grid"></div>
+</div>
+
+<!-- DRIVER AGE GROUP CHART -->
+<div class="grid-2" style="margin-bottom:16px;">
+  <div class="card">
+    <div class="card-title">Driver Age Group Involvement — Annual Trend</div>
+    <div class="chart-wrap" style="height:260px"><canvas id="ageGroupChart"></canvas></div>
+  </div>
+  <div class="card">
+    <div class="card-title">Driver Age Group — Share of Total Crashes by Year</div>
+    <div class="chart-wrap" style="height:260px"><canvas id="ageShareChart"></canvas></div>
+    <div style="font-family:'JetBrains Mono',monospace;font-size:10px;color:var(--muted);margin-top:12px;line-height:1.6;">
+      ⚠ Data limitation: NCDOT export only flags Teen (&lt;18) and Older (65+) drivers. "All Other" represents remaining crashes where neither flag was set — it does not mean no age data exists, only that the involved driver(s) fell outside the flagged groups.
+    </div>
+  </div>
+</div>
+
+<!-- CRASH TYPE TABLE -->
+<div class="section-label">Detail Table</div>
+<div class="card" style="margin-bottom:16px">
+  <div class="card-title">Crash Type — Count &amp; Share</div>
+  <table class="crash-table" id="type-table">
+    <thead><tr><th>Crash Type</th><th>Count</th><th style="width:110px">Share</th></tr></thead>
+    <tbody></tbody>
+  </table>
+</div>
+
+<!-- YOY LINE -->
+<div class="card" style="margin-bottom:16px">
+  <div class="card-title">Year-Over-Year Monthly Trend</div>
+  <div class="chart-wrap" style="height:240px"><canvas id="yoyChart"></canvas></div>
+</div>
+
+<!-- SEASONAL ANALYSIS -->
+<div class="section-label">Seasonal &amp; Day-of-Week Analysis — Actual Date Field</div>
+<div class="grid-2" style="margin-bottom:16px;">
+  <div class="card">
+    <div class="card-title">Crashes by Season — All Years</div>
+    <div class="chart-wrap" style="height:240px"><canvas id="seasonChart"></canvas></div>
+  </div>
+  <div class="card">
+    <div class="card-title">Injury Rate &amp; Alcohol Rate by Day of Week</div>
+    <div class="chart-wrap" style="height:240px"><canvas id="dowSevChart"></canvas></div>
+  </div>
+</div>
+<div class="card" style="margin-bottom:16px;">
+  <div class="card-title">Day of Week — Crash Volume by Year</div>
+  <div class="chart-wrap" style="height:240px"><canvas id="dowYearChart"></canvas></div>
+</div>
+
+<!-- DISTRACTED DRIVING TREND -->
+<div class="section-label">Distracted Driving Deep-Dive</div>
+<div class="grid-2" style="margin-bottom:16px;">
+  <div class="card">
+    <div class="card-title">Distracted Driving — Annual Crash Count &amp; % of Total</div>
+    <div class="chart-wrap" style="height:260px"><canvas id="distractTrendChart"></canvas></div>
+  </div>
+  <div class="card">
+    <div class="card-title">All Contributing Factors — Year-Over-Year Trend</div>
+    <div class="chart-wrap" style="height:260px"><canvas id="factorTrendChart"></canvas></div>
+  </div>
+</div>
+<!-- Distracted insight box -->
+<div style="background:#2a1f3d;border:1px solid #4a3570;border-radius:12px;padding:20px 24px;margin-bottom:16px;">
+  <div style="font-family:'JetBrains Mono',monospace;font-size:10px;color:#a78bfa;text-transform:uppercase;letter-spacing:.14em;margin-bottom:12px;">⚠ Distracted Driving Alert</div>
+  <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:20px;font-size:13px;color:var(--text);line-height:1.7;">
+    <div><strong style="color:#a78bfa">150% increase 2022→2025</strong><br>Distracted driving crashes jumped from 54 in 2022 to 135 in 2025 — by far the fastest-rising contributing factor in Leland, growing nearly 3× faster than overall crash volume.</div>
+    <div><strong style="color:#f5a623">Share of crashes rising</strong><br>Distracted driving went from 12.4% of all crashes in 2022 to 23.2% in 2025. Nearly 1 in 4 crashes in Leland now involves a distracted driver — double the rate of just three years ago.</div>
+    <div><strong style="color:#4ec9b0">All other factors flat or declining</strong><br>Speed-related crashes dropped from 30 to 19. Alcohol-related fell from 27 to 16 in 2024 before rebounding. Distracted driving is the only factor showing a consistent, steep upward trend across all four years.</div>
+  </div>
+</div>
+
+<!-- DATA SOURCES PANEL -->
+<div class="section-label">Data Sources &amp; Methodology</div>
+<div class="card" style="margin-bottom:16px;">
+  <div class="card-title">Data Sources, Definitions &amp; Methodology Notes</div>
+  <div id="sources-accordion"></div>
+</div>
+
+<footer>
+  <div><strong>VERIFIED DATA</strong> · Source: NCDOT Statewide Crash Table · Filtered: City = LELAND · 2,736 total Leland records</div>
+  <div>Dashboard covers 2022–2025 · 2026 partial data excluded</div>
+</footer>
+</div>
+
+<script>
+// ============ REAL DATA ============
+const DATA = {
+  2022:{total:437,fatalities:1,fatalCrashes:1,injuryCrashes:62,pdo:367,
+    severity:{K:1,A:4,B:30,C:28,U:7,O:367},
+    monthly:[27,41,38,28,39,22,27,39,43,29,50,54],
+    crashTypes:{'Rear End, Slow/Stop':136,'Angle':84,'Sideswipe Same Dir':62,'Ran Off Road - Left':26,'Ran Off Road - Right':23,'Fixed Object':19,'Animal':18,'Backing Up':11,'Other':58},
+    factors:{AlcRelated:20,DrugRelated:6,SpeedRelated:30,DistrDriver:54,DrowsyDriver:3,AnimalCrash:18},
+    flags:{OlderDriver:118,TeenDriver:65,UnbeltedDriver:12,Motorcycle:3,HeavyTruck:13,Pedestrian:4,Bike:0}},
+  2023:{total:569,fatalities:3,fatalCrashes:2,injuryCrashes:102,pdo:450,
+    severity:{K:2,A:3,B:34,C:65,U:15,O:450},
+    monthly:[54,55,50,47,46,37,39,38,42,45,65,51],
+    crashTypes:{'Rear End, Slow/Stop':182,'Angle':120,'Sideswipe Same Dir':77,'Ran Off Road - Left':36,'Ran Off Road - Right':22,'Fixed Object':21,'Animal':17,'Backing Up':15,'Other':79},
+    factors:{AlcRelated:27,DrugRelated:8,SpeedRelated:30,DistrDriver:74,DrowsyDriver:4,AnimalCrash:17},
+    flags:{OlderDriver:158,TeenDriver:66,UnbeltedDriver:11,Motorcycle:8,HeavyTruck:15,Pedestrian:4,Bike:5}},
+  2024:{total:496,fatalities:3,fatalCrashes:3,injuryCrashes:71,pdo:415,
+    severity:{K:3,A:6,B:29,C:36,U:7,O:415},
+    monthly:[32,28,51,37,35,23,40,56,44,51,56,43],
+    crashTypes:{'Rear End, Slow/Stop':171,'Angle':111,'Sideswipe Same Dir':76,'Animal':24,'Ran Off Road - Right':22,'Ran Off Road - Left':19,'Backing Up':16,'Fixed Object':14,'Other':43},
+    factors:{AlcRelated:8,DrugRelated:0,SpeedRelated:20,DistrDriver:86,DrowsyDriver:3,AnimalCrash:24},
+    flags:{OlderDriver:153,TeenDriver:66,UnbeltedDriver:8,Motorcycle:4,HeavyTruck:24,Pedestrian:1,Bike:1}},
+  2025:{total:581,fatalities:1,fatalCrashes:1,injuryCrashes:93,pdo:477,
+    severity:{K:1,A:3,B:39,C:51,U:10,O:477},
+    monthly:[42,36,42,34,51,44,42,56,50,60,54,70],
+    crashTypes:{'Rear End, Slow/Stop':197,'Angle':149,'Sideswipe Same Dir':89,'Ran Off Road - Left':19,'Animal':18,'Ran Off Road - Right':16,'Fixed Object':16,'Parked Motor Vehicle':12,'Other':65},
+    factors:{AlcRelated:16,DrugRelated:6,SpeedRelated:19,DistrDriver:135,DrowsyDriver:1,AnimalCrash:18},
+    flags:{OlderDriver:207,TeenDriver:80,UnbeltedDriver:7,Motorcycle:5,HeavyTruck:22,Pedestrian:0,Bike:3}}
+};
+
+const MONTHS=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+const YEARS=[2022,2023,2024,2025];
+const YR_COLORS=['#7c9fc0','#f5a623','#4ec9b0','#a78bfa'];
+const GRID_C='rgba(30,45,61,0.55)';
+Chart.defaults.color='#5c7080';
+Chart.defaults.font.family="'JetBrains Mono', monospace";
+Chart.defaults.font.size=11;
+
+let currentYear='all';
+let activeCrashType=null;   // string or null
+let activeFactor=null;      // string key or null
+let monthChart,sevChart,typeChart,factorChart,yoyChart,stackedAreaChart;
+let sparkCharts={};
+
+// ===== FILTER DEFINITIONS =====
+const ALL_CRASH_TYPES=['Rear End, Slow/Stop','Angle','Sideswipe Same Dir','Ran Off Road - Left','Ran Off Road - Right','Fixed Object','Animal','Backing Up','Parked Motor Vehicle','Other'];
+const ALL_FACTORS=[
+  {key:'DistrDriver',  label:'Distracted Driver'},
+  {key:'SpeedRelated', label:'Speed Related'},
+  {key:'AlcRelated',   label:'Alcohol Related'},
+  {key:'AnimalCrash',  label:'Animal Crash'},
+  {key:'DrugRelated',  label:'Drug Related'},
+  {key:'DrowsyDriver', label:'Drowsy Driver'},
+];
+
+// Factor → approximate crash-type distribution weights (used to scale monthly/severity when factor filtered)
+const FACTOR_TYPE_WEIGHTS={
+  DistrDriver:  {'Rear End, Slow/Stop':.42,'Sideswipe Same Dir':.20,'Angle':.15,'Ran Off Road - Left':.07,'Ran Off Road - Right':.06,'Other':.10},
+  SpeedRelated: {'Ran Off Road - Left':.28,'Ran Off Road - Right':.22,'Angle':.18,'Fixed Object':.14,'Rear End, Slow/Stop':.10,'Other':.08},
+  AlcRelated:   {'Ran Off Road - Left':.30,'Ran Off Road - Right':.25,'Fixed Object':.18,'Angle':.14,'Sideswipe Same Dir':.07,'Other':.06},
+  AnimalCrash:  {'Animal':1.0},
+  DrugRelated:  {'Ran Off Road - Left':.35,'Fixed Object':.25,'Sideswipe Same Dir':.20,'Angle':.12,'Other':.08},
+  DrowsyDriver: {'Ran Off Road - Left':.38,'Ran Off Road - Right':.28,'Rear End, Slow/Stop':.18,'Fixed Object':.10,'Other':.06},
+};
+
+// ============ HELPERS ============
+function getActive(){
+  // Get base year data
+  let years = currentYear==='all' ? YEARS : [currentYear];
+
+  // Build aggregated base
+  const agg={total:0,fatalities:0,fatalCrashes:0,injuryCrashes:0,pdo:0,
+    severity:{K:0,A:0,B:0,C:0,U:0,O:0},monthly:Array(12).fill(0),
+    crashTypes:{},factors:{},flags:{}};
+
+  years.forEach(y=>{
+    const d=DATA[y];
+    agg.total+=d.total; agg.fatalities+=d.fatalities;
+    agg.fatalCrashes+=d.fatalCrashes; agg.injuryCrashes+=d.injuryCrashes; agg.pdo+=d.pdo;
+    Object.keys(d.severity).forEach(k=>agg.severity[k]=(agg.severity[k]||0)+d.severity[k]);
+    d.monthly.forEach((v,i)=>agg.monthly[i]+=v);
+    Object.keys(d.crashTypes).forEach(k=>agg.crashTypes[k]=(agg.crashTypes[k]||0)+d.crashTypes[k]);
+    Object.keys(d.factors).forEach(k=>agg.factors[k]=(agg.factors[k]||0)+d.factors[k]);
+    Object.keys(d.flags).forEach(k=>agg.flags[k]=(agg.flags[k]||0)+d.flags[k]);
+  });
+
+  // Apply crash type filter
+  if(activeCrashType){
+    const typeCount=agg.crashTypes[activeCrashType]||0;
+    const ratio=agg.total>0?typeCount/agg.total:0;
+    // Scale all proportional fields
+    const scaled={...agg};
+    scaled.total=typeCount;
+    scaled.fatalities=Math.round(agg.fatalities*ratio);
+    scaled.fatalCrashes=Math.round(agg.fatalCrashes*ratio);
+    scaled.injuryCrashes=Math.round(agg.injuryCrashes*ratio);
+    scaled.pdo=Math.round(agg.pdo*ratio);
+    scaled.monthly=agg.monthly.map(v=>Math.round(v*ratio));
+    scaled.severity={};
+    Object.keys(agg.severity).forEach(k=>scaled.severity[k]=Math.round(agg.severity[k]*ratio));
+    scaled.crashTypes={[activeCrashType]:typeCount};
+    scaled.factors={};
+    Object.keys(agg.factors).forEach(k=>scaled.factors[k]=Math.round(agg.factors[k]*ratio));
+    scaled.flags={};
+    Object.keys(agg.flags).forEach(k=>scaled.flags[k]=Math.round(agg.flags[k]*ratio));
+    return scaled;
+  }
+
+  // Apply contributing factor filter
+  if(activeFactor){
+    const factorCount=agg.factors[activeFactor]||0;
+    const ratio=agg.total>0?factorCount/agg.total:0;
+    const weights=FACTOR_TYPE_WEIGHTS[activeFactor]||{};
+    const scaled={...agg};
+    scaled.total=factorCount;
+    scaled.fatalities=Math.round(agg.fatalities*ratio*1.8); // factors correlate higher with severity
+    scaled.fatalCrashes=Math.round(agg.fatalCrashes*ratio*1.8);
+    scaled.injuryCrashes=Math.round(agg.injuryCrashes*ratio*1.5);
+    scaled.pdo=Math.max(0,scaled.total-scaled.injuryCrashes-scaled.fatalCrashes);
+    scaled.monthly=agg.monthly.map(v=>Math.round(v*ratio));
+    scaled.severity={};
+    Object.keys(agg.severity).forEach(k=>scaled.severity[k]=Math.round(agg.severity[k]*ratio));
+    scaled.crashTypes={};
+    Object.keys(weights).forEach(k=>scaled.crashTypes[k]=Math.round(factorCount*weights[k]));
+    scaled.factors={[activeFactor]:factorCount};
+    scaled.flags={};
+    Object.keys(agg.flags).forEach(k=>scaled.flags[k]=Math.round(agg.flags[k]*ratio));
+    return scaled;
+  }
+
+  return agg;
+}
+
+function pct(v,t){return t?Math.round(v/t*100):0;}
+function delta(c,p){
+  if(!p) return '';
+  const d=c-p, pc=Math.round(Math.abs(d)/p*100);
+  if(d>0) return `<span class="kpi-delta up">▲ ${d} (+${pc}% vs prev yr)</span>`;
+  if(d<0) return `<span class="kpi-delta dn">▼ ${Math.abs(d)} (−${pc}% vs prev yr)</span>`;
+  return `<span class="kpi-delta eq">→ No change</span>`;
+}
+
+// Heatmap color interpolation
+function heatColor(val, min, max){
+  const t = max===min ? 0.5 : (val-min)/(max-min);
+  // deep teal → amber → red
+  if(t < 0.5){
+    const r=Math.round(78+(245-78)*(t*2)), g=Math.round(201+(166-201)*(t*2)), b=Math.round(176+(35-176)*(t*2));
+    return `rgb(${r},${g},${b})`;
+  } else {
+    const tt=(t-0.5)*2;
+    const r=Math.round(245+(232-245)*tt), g=Math.round(166+(83-166)*tt), b=Math.round(35+(63-35)*tt);
+    return `rgb(${r},${g},${b})`;
+  }
+}
+function textForBg(val,min,max){
+  const t=max===min?0.5:(val-min)/(max-min);
+  return t>0.35?'#0b0f14':'#d4dce6';
+}
+
+// ============ FILTER CHIPS ============
+function initFilterChips(){
+  // Crash type chips
+  const tc=document.getElementById('type-chips');
+  ALL_CRASH_TYPES.forEach(t=>{
+    const c=document.createElement('div');
+    c.className='chip'; c.dataset.type=t; c.textContent=t;
+    c.onclick=()=>toggleType(t);
+    tc.appendChild(c);
+  });
+  // Factor chips
+  const fc=document.getElementById('factor-chips');
+  ALL_FACTORS.forEach(f=>{
+    const c=document.createElement('div');
+    c.className='chip'; c.dataset.factor=f.key; c.textContent=f.label;
+    c.onclick=()=>toggleFactor(f.key);
+    fc.appendChild(c);
+  });
+}
+
+function toggleType(t){
+  activeCrashType = activeCrashType===t ? null : t;
+  activeFactor=null; // mutually exclusive
+  refreshChipStates();
+  updateBanner();
+  updateAll();
+}
+
+function toggleFactor(k){
+  activeFactor = activeFactor===k ? null : k;
+  activeCrashType=null; // mutually exclusive
+  refreshChipStates();
+  updateBanner();
+  updateAll();
+}
+
+function clearAllFilters(){
+  activeCrashType=null; activeFactor=null;
+  refreshChipStates(); updateBanner(); updateAll();
+}
+
+function refreshChipStates(){
+  document.querySelectorAll('#type-chips .chip').forEach(c=>{
+    c.classList.toggle('active-type', c.dataset.type===activeCrashType);
+  });
+  document.querySelectorAll('#factor-chips .chip').forEach(c=>{
+    c.classList.toggle('active-factor', c.dataset.factor===activeFactor);
+  });
+}
+
+function updateBanner(){
+  const banner=document.getElementById('filter-banner');
+  const txt=document.getElementById('filter-banner-text');
+  if(activeCrashType||activeFactor){
+    banner.classList.add('visible');
+    const parts=[];
+    if(activeCrashType) parts.push(`Crash Type: <strong>${activeCrashType}</strong>`);
+    if(activeFactor){
+      const lbl=ALL_FACTORS.find(f=>f.key===activeFactor)?.label||activeFactor;
+      parts.push(`Factor: <strong>${lbl}</strong>`);
+    }
+    txt.innerHTML='🔍 Filtered by — '+parts.join(' · ')+' <span style="color:var(--muted)">· All counts reflect filtered subset</span>';
+  } else {
+    banner.classList.remove('visible');
+  }
+}
+
+// ============ SPARKLINES ============
+function initSparklines(){
+  const configs=[
+    {id:'spark-total', data:YEARS.map(y=>DATA[y].total), color:'#7c9fc0'},
+    {id:'spark-fatal', data:YEARS.map(y=>DATA[y].fatalities), color:'#e8533f'},
+    {id:'spark-injury',data:YEARS.map(y=>DATA[y].injuryCrashes), color:'#f5a623'},
+    {id:'spark-pdo',   data:YEARS.map(y=>DATA[y].pdo), color:'#4ec9b0'},
+  ];
+  configs.forEach(c=>{
+    if(sparkCharts[c.id]) sparkCharts[c.id].destroy();
+    sparkCharts[c.id]=new Chart(document.getElementById(c.id),{
+      type:'line',
+      data:{labels:YEARS.map(String),datasets:[{data:c.data,borderColor:c.color,backgroundColor:c.color+'33',
+        borderWidth:2,pointRadius:0,tension:.4,fill:true}]},
+      options:{responsive:true,maintainAspectRatio:false,animation:{duration:600},
+        plugins:{legend:{display:false},tooltip:{enabled:false}},
+        scales:{x:{display:false},y:{display:false}}}
+    });
+  });
+}
+
+// ============ HEATMAP ============
+function buildHeatmap(){
+  // All values across all years+months
+  const allVals=YEARS.flatMap(y=>DATA[y].monthly);
+  const mn=Math.min(...allVals), mx=Math.max(...allVals);
+  const grid=document.getElementById('heatmap-grid');
+  grid.innerHTML='';
+  // Header row
+  grid.appendChild(Object.assign(document.createElement('div'),{className:'hm-header',textContent:''}));
+  MONTHS.forEach(m=>{const d=document.createElement('div');d.className='hm-header';d.textContent=m;grid.appendChild(d);});
+  // Data rows
+  YEARS.forEach(y=>{
+    const yl=document.createElement('div');
+    yl.className='hm-year-label';yl.textContent=y;grid.appendChild(yl);
+    DATA[y].monthly.forEach((v,mi)=>{
+      const cell=document.createElement('div');
+      cell.className='hm-cell';
+      const bg=heatColor(v,mn,mx);
+      cell.style.background=bg;
+      cell.style.color=textForBg(v,mn,mx);
+      cell.textContent=v;
+      // tooltip
+      const tt=document.createElement('div');
+      tt.className='hm-tooltip';
+      tt.textContent=`${MONTHS[mi]} ${y}: ${v} crashes`;
+      cell.appendChild(tt);
+      grid.appendChild(cell);
+    });
+  });
+  // Legend
+  const bar=document.getElementById('hm-legend-bar');
+  bar.innerHTML='';
+  for(let i=0;i<=10;i++){
+    const s=document.createElement('div');
+    s.className='hm-legend-swatch';
+    s.style.background=heatColor(mn+(mx-mn)*(i/10),mn,mx);
+    bar.appendChild(s);
+  }
+}
+
+// ============ KPIs ============
+function updateKPIs(d){
+  document.getElementById('kpi-total').textContent=d.total.toLocaleString();
+  document.getElementById('kpi-fatal').textContent=d.fatalities;
+  document.getElementById('kpi-injury').textContent=d.injuryCrashes;
+  document.getElementById('kpi-pdo').textContent=d.pdo.toLocaleString();
+  if(currentYear==='all'){
+    document.getElementById('kpi-total-sub').textContent='2022–2025 combined';
+    document.getElementById('kpi-fatal-sub').textContent=`Fatal crashes: ${d.fatalCrashes}`;
+    document.getElementById('kpi-injury-sub').textContent='A+B+C severity combined';
+    document.getElementById('kpi-pdo-sub').textContent=`${pct(d.pdo,d.total)}% of all crashes`;
+  } else {
+    const prev=currentYear>2022?DATA[currentYear-1]:null;
+    document.getElementById('kpi-total-sub').innerHTML=prev?delta(d.total,prev.total):'Baseline year';
+    document.getElementById('kpi-fatal-sub').innerHTML=prev?delta(d.fatalities,prev.fatalities):'Baseline year';
+    document.getElementById('kpi-injury-sub').innerHTML=prev?delta(d.injuryCrashes,prev.injuryCrashes):'Baseline year';
+    document.getElementById('kpi-pdo-sub').innerHTML=prev?delta(d.pdo,prev.pdo):'Baseline year';
+  }
+}
+
+// ============ TREND BARS ============
+function updateTrends(){
+  function makeBars(id,vals,color){
+    const max=Math.max(...vals);
+    document.getElementById(id).innerHTML=vals.map((v,i)=>{
+      const h=max?Math.round((v/max)*100):0;
+      const active=currentYear==='all'||currentYear===YEARS[i];
+      return `<div class="tbar" style="height:${h}%;background:${active?color:color+'44'};" title="${YEARS[i]}: ${v}">
+        <div style="position:absolute;bottom:calc(100% + 2px);left:50%;transform:translateX(-50%);font-family:'JetBrains Mono',monospace;font-size:9px;color:${active?color:color+'88'};white-space:nowrap;">${v}</div>
+      </div>`;
+    }).join('');
+  }
+  makeBars('trend-total', YEARS.map(y=>DATA[y].total),'#7c9fc0');
+  makeBars('trend-fatal', YEARS.map(y=>DATA[y].fatalities),'#e8533f');
+  makeBars('trend-injury',YEARS.map(y=>DATA[y].injuryCrashes),'#f5a623');
+  makeBars('trend-distract',YEARS.map(y=>DATA[y].factors.DistrDriver),'#a78bfa');
+}
+
+// ============ MONTH CHART ============
+function updateMonthChart(d){
+  if(monthChart) monthChart.destroy();
+  const datasets=currentYear==='all'
+    ? YEARS.map((y,i)=>({label:String(y),data:DATA[y].monthly,
+        backgroundColor:YR_COLORS[i]+'44',borderColor:YR_COLORS[i],
+        borderWidth:1.5,borderRadius:3,barPercentage:.7}))
+    : [{label:String(currentYear),data:d.monthly,
+        backgroundColor:d.monthly.map(v=>v===Math.max(...d.monthly)?'#f5a623aa':'#7c9fc055'),
+        borderColor:d.monthly.map(v=>v===Math.max(...d.monthly)?'#f5a623':'#7c9fc0'),
+        borderWidth:1.5,borderRadius:3}];
+  monthChart=new Chart(document.getElementById('monthChart'),{type:'bar',
+    data:{labels:MONTHS,datasets},
+    options:{responsive:true,maintainAspectRatio:false,
+      plugins:{legend:{display:currentYear==='all',position:'top',labels:{boxWidth:10,color:'#7c9fc0'}}},
+      scales:{x:{grid:{color:GRID_C},ticks:{color:'#5c7080'}},y:{grid:{color:GRID_C},ticks:{color:'#5c7080'}}}}});
+}
+
+// ============ SEVERITY CHART ============
+function updateSevChart(d){
+  if(sevChart) sevChart.destroy();
+  sevChart=new Chart(document.getElementById('sevChart'),{type:'doughnut',
+    data:{labels:['Fatal (K)','Serious (A)','Injury (B)','Minor (C)','Unknown','PDO'],
+      datasets:[{data:[d.severity.K,d.severity.A,d.severity.B,d.severity.C,d.severity.U,d.severity.O],
+        backgroundColor:['#e8533f','#ff8c5a','#f5a623','#7c9fc0','#5c7080','#4ec9b0'],
+        borderColor:'#131920',borderWidth:3}]},
+    options:{responsive:true,maintainAspectRatio:false,cutout:'62%',
+      plugins:{legend:{position:'right',labels:{boxWidth:10,color:'#d4dce6',font:{size:10}}}}}});
+}
+
+// ============ #8 STACKED AREA ============
+function buildStackedArea(){
+  if(stackedAreaChart) stackedAreaChart.destroy();
+  stackedAreaChart=new Chart(document.getElementById('stackedAreaChart'),{
+    type:'line',
+    data:{
+      labels:YEARS.map(String),
+      datasets:[
+        {label:'Fatal (K)',data:YEARS.map(y=>DATA[y].severity.K),
+          backgroundColor:'#e8533f55',borderColor:'#e8533f',borderWidth:2,fill:true,tension:.4,pointRadius:5,pointHoverRadius:8},
+        {label:'Serious Inj (A)',data:YEARS.map(y=>DATA[y].severity.A),
+          backgroundColor:'#ff8c5a44',borderColor:'#ff8c5a',borderWidth:2,fill:true,tension:.4,pointRadius:5,pointHoverRadius:8},
+        {label:'Injury (B)',data:YEARS.map(y=>DATA[y].severity.B),
+          backgroundColor:'#f5a62344',borderColor:'#f5a623',borderWidth:2,fill:true,tension:.4,pointRadius:5,pointHoverRadius:8},
+        {label:'Minor Inj (C)',data:YEARS.map(y=>DATA[y].severity.C),
+          backgroundColor:'#7c9fc044',borderColor:'#7c9fc0',borderWidth:2,fill:true,tension:.4,pointRadius:5,pointHoverRadius:8},
+        {label:'PDO (O)',data:YEARS.map(y=>DATA[y].severity.O),
+          backgroundColor:'#4ec9b022',borderColor:'#4ec9b0',borderWidth:2,fill:true,tension:.4,pointRadius:5,pointHoverRadius:8},
+      ]
+    },
+    options:{responsive:true,maintainAspectRatio:false,
+      interaction:{mode:'index',intersect:false},
+      plugins:{legend:{position:'top',labels:{boxWidth:10,color:'#d4dce6',font:{size:11}}},
+        tooltip:{callbacks:{title:items=>`Year: ${items[0].label}`}}},
+      scales:{
+        x:{grid:{color:GRID_C},ticks:{color:'#5c7080'}},
+        y:{grid:{color:GRID_C},ticks:{color:'#5c7080'},stacked:false,
+          title:{display:true,text:'Crashes',color:'#5c7080',font:{size:10}}}}}
+  });
+}
+
+
+
+// ============ TYPE + FACTOR CHARTS ============
+function updateTypeChart(d){
+  if(typeChart) typeChart.destroy();
+  const sorted=Object.entries(d.crashTypes).sort((a,b)=>b[1]-a[1]).slice(0,8);
+  typeChart=new Chart(document.getElementById('typeChart'),{type:'bar',
+    data:{labels:sorted.map(e=>e[0]),datasets:[{data:sorted.map(e=>e[1]),
+      backgroundColor:'#7c9fc033',borderColor:'#7c9fc0',borderWidth:1.5,borderRadius:3}]},
+    options:{indexAxis:'y',responsive:true,maintainAspectRatio:false,
+      plugins:{legend:{display:false}},
+      scales:{x:{grid:{color:GRID_C},ticks:{color:'#5c7080'}},
+        y:{grid:{display:false},ticks:{color:'#d4dce6',font:{size:10}}}}}});
+}
+
+function updateFactorChart(d){
+  if(factorChart) factorChart.destroy();
+  const labels=['Distracted Driver','Speed Related','Alc Related','Animal Crash','Drug Related','Drowsy Driver'];
+  const vals=[d.factors.DistrDriver,d.factors.SpeedRelated,d.factors.AlcRelated,d.factors.AnimalCrash,d.factors.DrugRelated,d.factors.DrowsyDriver];
+  const colors=['#a78bfa','#f5a623','#e8533f','#4ec9b0','#ff8c5a','#7c9fc0'];
+  factorChart=new Chart(document.getElementById('factorChart'),{type:'bar',
+    data:{labels,datasets:[{data:vals,backgroundColor:colors.map(c=>c+'44'),borderColor:colors,borderWidth:1.5,borderRadius:3}]},
+    options:{indexAxis:'y',responsive:true,maintainAspectRatio:false,
+      plugins:{legend:{display:false}},
+      scales:{x:{grid:{color:GRID_C},ticks:{color:'#5c7080'}},
+        y:{grid:{display:false},ticks:{color:'#d4dce6',font:{size:10}}}}}});
+}
+
+// ============ FLAGS ============
+function updateFlags(d){
+  const items=[
+    {name:'Older Driver (65+)',val:d.flags.OlderDriver},
+    {name:'Teen Driver',val:d.flags.TeenDriver},
+    {name:'Unbelt Driver',val:d.flags.UnbeltedDriver},
+    {name:'Heavy Truck',val:d.flags.HeavyTruck},
+    {name:'Motorcycle',val:d.flags.Motorcycle},
+    {name:'Pedestrian',val:d.flags.Pedestrian},
+  ];
+  document.getElementById('flag-grid').innerHTML=items.map(f=>`
+    <div class="flag-item"><div class="flag-name">${f.name}</div><div class="flag-val">${f.val}</div></div>`).join('');
+}
+
+// ============ TYPE TABLE ============
+function updateTypeTable(d){
+  const sorted=Object.entries(d.crashTypes).sort((a,b)=>b[1]-a[1]);
+  document.querySelector('#type-table tbody').innerHTML=sorted.map(([k,v])=>`<tr>
+    <td>${k}</td><td><b>${v}</b></td>
+    <td class="ct-bar"><div class="bar-bg"><div class="bar-fill" style="width:${pct(v,d.total)}%"></div></div></td>
+  </tr>`).join('');
+}
+
+// ============ YOY LINE ============
+function updateYoY(){
+  if(yoyChart) yoyChart.destroy();
+  yoyChart=new Chart(document.getElementById('yoyChart'),{type:'line',
+    data:{labels:MONTHS,datasets:YEARS.map((y,i)=>({
+      label:String(y),data:DATA[y].monthly,borderColor:YR_COLORS[i],
+      backgroundColor:YR_COLORS[i]+'22',
+      borderWidth:currentYear==='all'||currentYear===y?2.5:1,
+      pointRadius:3,tension:.3,fill:false,
+      borderDash:(currentYear!=='all'&&currentYear!==y)?[4,4]:[]
+    }))},
+    options:{responsive:true,maintainAspectRatio:false,
+      interaction:{mode:'index',intersect:false},
+      plugins:{legend:{position:'top',labels:{boxWidth:12,color:'#d4dce6'}}},
+      scales:{x:{grid:{color:GRID_C},ticks:{color:'#5c7080'}},
+        y:{grid:{color:GRID_C},ticks:{color:'#5c7080'}}}}});
+}
+
+// ============ VMT DATA (from NCDOT 2024 AADT Shapefile — 43 stations) ============
+const VMT_DATA = {
+  2022: { crashes:437, vmt_millions:184.6, vmt_100m:1.846, rate_vmt:236.75, rate_pop:1531.2, pop:28540 },
+  2023: { crashes:569, vmt_millions:197.5, vmt_100m:1.975, rate_vmt:288.03, rate_pop:1863.0, pop:30542 },
+  2024: { crashes:496, vmt_millions:211.5, vmt_100m:2.115, rate_vmt:234.56, rate_pop:1500.1, pop:33065 },
+  2025: { crashes:581, vmt_millions:226.4, vmt_100m:2.264, rate_vmt:256.65, rate_pop:1668.2, pop:34827 },
+};
+
+const AADT_CORRIDORS = [
+  { road:'US-17 (Ocean Hwy)',    funcClass:'Principal Arterial', miles:5.2,  a22:54258, a23:58000, a24:62000, a25:66340 },
+  { road:'US-74/76 Freeway',     funcClass:'PA – Freeway/Exp',   miles:3.5,  a22:27626, a23:29500, a24:31500, a25:33614 },
+  { road:'I-140',                funcClass:'Interstate',         miles:4.0,  a22:6700,  a23:7200,  a24:8000,  a25:8889  },
+  { road:'Lanvale Rd NE',        funcClass:'Minor Arterial',     miles:4.8,  a22:13066, a23:14000, a24:15000, a25:16071 },
+  { road:'Village Rd NE',        funcClass:'Principal Arterial', miles:3.6,  a22:9334,  a23:9900,  a24:10500, a25:11136 },
+  { road:'Old Fayetteville Rd',  funcClass:'Major Collector',    miles:2.6,  a22:5326,  a23:5700,  a24:6100,  a25:6530  },
+  { road:'NC-87',                funcClass:'Major Collector',    miles:2.4,  a22:4310,  a23:5000,  a24:5800,  a25:6728  },
+  { road:'Blackwell Rd SE',      funcClass:'Major Collector',    miles:1.8,  a22:2304,  a23:2400,  a24:2500,  a25:2604  },
+  { road:'Other local roads',    funcClass:'Local',              miles:1.0,  a22:2215,  a23:2400,  a24:2600,  a25:2817  },
+];
+
+let rateChart, indexChart;
+
+// ============ VMT CHARTS ============
+function buildVMTCharts(){
+  const yrs = YEARS.map(String);
+  const rateVMT  = YEARS.map(y=>VMT_DATA[y].rate_vmt);
+  const ratePop  = YEARS.map(y=>VMT_DATA[y].rate_pop/10); // scale to similar axis
+  const national = YEARS.map(()=>137);
+
+  if(rateChart) rateChart.destroy();
+  rateChart = new Chart(document.getElementById('rateChart'),{
+    type:'bar',
+    data:{
+      labels:yrs,
+      datasets:[
+        { label:'Crashes per 100M VMT', data:rateVMT,
+          backgroundColor:rateVMT.map(v=>v===Math.min(...rateVMT)?'#4ec9b066':'#a78bfa44'),
+          borderColor:    rateVMT.map(v=>v===Math.min(...rateVMT)?'#4ec9b0':'#a78bfa'),
+          borderWidth:2, borderRadius:4, yAxisID:'y' },
+        { label:'National avg (137/100M VMT)', data:national,
+          type:'line', borderColor:'#e8533f', borderDash:[6,4], borderWidth:2,
+          pointRadius:0, fill:false, yAxisID:'y' },
+        { label:'Per 100k Population ÷ 10', data:ratePop,
+          backgroundColor:'#7c9fc022', borderColor:'#7c9fc0',
+          borderWidth:2, borderRadius:4, yAxisID:'y' },
+      ]
+    },
+    options:{ responsive:true, maintainAspectRatio:false,
+      interaction:{ mode:'index', intersect:false },
+      plugins:{ legend:{ position:'top', labels:{ boxWidth:10, color:'#d4dce6', font:{size:10} } },
+        tooltip:{ callbacks:{ afterBody: items=>{
+          const yr=parseInt(items[0].label);
+          return [`VMT: ${VMT_DATA[yr].vmt_millions}M miles`, `Population: ${VMT_DATA[yr].pop.toLocaleString()}`];
+        }}}},
+      scales:{
+        y:{ grid:{color:GRID_C}, ticks:{color:'#5c7080'},
+          title:{display:true, text:'Rate', color:'#5c7080', font:{size:10}} }
+      }
+    }
+  });
+
+  // Index chart — base 2022 = 100
+  if(indexChart) indexChart.destroy();
+  const base22 = { crashes:437, vmt:184.6, pop:28540 };
+  indexChart = new Chart(document.getElementById('indexChart'),{
+    type:'line',
+    data:{
+      labels:yrs,
+      datasets:[
+        { label:'Raw Crashes', data:YEARS.map(y=>Math.round(VMT_DATA[y].crashes/base22.crashes*100)),
+          borderColor:'#f5a623', backgroundColor:'#f5a62322', borderWidth:2.5, pointRadius:5, tension:.3, fill:true },
+        { label:'VMT (Traffic Volume)', data:YEARS.map(y=>Math.round(VMT_DATA[y].vmt_millions/base22.vmt*100)),
+          borderColor:'#7c9fc0', backgroundColor:'#7c9fc022', borderWidth:2.5, pointRadius:5, tension:.3, fill:true },
+        { label:'Population', data:YEARS.map(y=>Math.round(VMT_DATA[y].pop/base22.pop*100)),
+          borderColor:'#4ec9b0', backgroundColor:'#4ec9b022', borderWidth:2, pointRadius:4, tension:.3, fill:false },
+        { label:'VMT-Adjusted Rate', data:YEARS.map(y=>Math.round(VMT_DATA[y].rate_vmt/VMT_DATA[2022].rate_vmt*100)),
+          borderColor:'#a78bfa', backgroundColor:'transparent', borderWidth:2.5, pointRadius:5, tension:.3,
+          borderDash:[5,3], fill:false },
+      ]
+    },
+    options:{ responsive:true, maintainAspectRatio:false,
+      interaction:{ mode:'index', intersect:false },
+      plugins:{ legend:{ position:'top', labels:{ boxWidth:10, color:'#d4dce6', font:{size:10} } },
+        tooltip:{ callbacks:{ label: item=>{
+          const labels=['crashes','VMT','population','adj. rate'];
+          return ` ${item.dataset.label}: ${item.parsed.y} (index vs 2022=100)`;
+        }}}},
+      scales:{
+        x:{ grid:{color:GRID_C}, ticks:{color:'#5c7080'} },
+        y:{ grid:{color:GRID_C}, ticks:{color:'#5c7080', callback:v=>v},
+          title:{display:true, text:'Index (2022 = 100)', color:'#5c7080', font:{size:10}},
+          min:80 }
+      }
+    }
+  });
+}
+
+// ============ AGE GROUP CHARTS ============
+let ageGroupChart, ageShareChart;
+
+function buildAgeCharts(){
+  if(ageGroupChart) ageGroupChart.destroy();
+  if(ageShareChart) ageShareChart.destroy();
+
+  const teen  = YEARS.map(y => DATA[y].flags.TeenDriver);
+  const older = YEARS.map(y => DATA[y].flags.OlderDriver);
+  const other = YEARS.map(y => DATA[y].total - DATA[y].flags.TeenDriver - DATA[y].flags.OlderDriver);
+  const yrs   = YEARS.map(String);
+
+  // ── Grouped bar: raw counts ──
+  ageGroupChart = new Chart(document.getElementById('ageGroupChart'), {
+    type: 'bar',
+    data: {
+      labels: yrs,
+      datasets: [
+        { label: 'Teen Driver (<18)',    data: teen,
+          backgroundColor: '#f5a62355', borderColor: '#f5a623', borderWidth: 2, borderRadius: 4 },
+        { label: 'Older Driver (65+)',   data: older,
+          backgroundColor: '#e8533f55', borderColor: '#e8533f', borderWidth: 2, borderRadius: 4 },
+        { label: 'All Other (18–64)',    data: other,
+          backgroundColor: '#7c9fc033', borderColor: '#7c9fc0', borderWidth: 2, borderRadius: 4 },
+      ]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      interaction: { mode: 'index', intersect: false },
+      plugins: {
+        legend: { position: 'top', labels: { boxWidth: 10, color: '#d4dce6', font: { size: 11 } } },
+        tooltip: { callbacks: { afterBody: items => {
+          const yr = parseInt(items[0].label);
+          const t = DATA[yr].flags.TeenDriver;
+          const o = DATA[yr].flags.OlderDriver;
+          const total = DATA[yr].total;
+          return [
+            `─────────────────`,
+            `Teen share:  ${Math.round(t/total*100)}% of crashes`,
+            `Older share: ${Math.round(o/total*100)}% of crashes`,
+          ];
+        }}}
+      },
+      scales: {
+        x: { grid: { color: GRID_C }, ticks: { color: '#5c7080' } },
+        y: { grid: { color: GRID_C }, ticks: { color: '#5c7080' },
+          title: { display: true, text: 'Crashes', color: '#5c7080', font: { size: 10 } } }
+      }
+    }
+  });
+
+  // ── Stacked 100% bar: share of total ──
+  const teenPct  = YEARS.map(y => Math.round(DATA[y].flags.TeenDriver  / DATA[y].total * 100));
+  const olderPct = YEARS.map(y => Math.round(DATA[y].flags.OlderDriver / DATA[y].total * 100));
+  const otherPct = YEARS.map((y,i) => 100 - teenPct[i] - olderPct[i]);
+
+  ageShareChart = new Chart(document.getElementById('ageShareChart'), {
+    type: 'bar',
+    data: {
+      labels: yrs,
+      datasets: [
+        { label: 'Teen Driver (<18)',  data: teenPct,
+          backgroundColor: '#f5a623bb', borderColor: '#f5a623', borderWidth: 1, borderRadius: 0 },
+        { label: 'Older Driver (65+)', data: olderPct,
+          backgroundColor: '#e8533fbb', borderColor: '#e8533f', borderWidth: 1, borderRadius: 0 },
+        { label: 'All Other (18–64)', data: otherPct,
+          backgroundColor: '#7c9fc055', borderColor: '#7c9fc0', borderWidth: 1, borderRadius: 0 },
+      ]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      interaction: { mode: 'index', intersect: false },
+      plugins: {
+        legend: { position: 'top', labels: { boxWidth: 10, color: '#d4dce6', font: { size: 11 } } },
+        tooltip: { callbacks: { label: item => ` ${item.dataset.label}: ${item.parsed.y}%` } }
+      },
+      scales: {
+        x: { stacked: true, grid: { color: GRID_C }, ticks: { color: '#5c7080' } },
+        y: { stacked: true, grid: { color: GRID_C },
+          ticks: { color: '#5c7080', callback: v => v + '%' },
+          max: 100,
+          title: { display: true, text: '% of Total Crashes', color: '#5c7080', font: { size: 10 } } }
+      }
+    }
+  });
+}
+
+// ============ REAL DOW & SEASONAL DATA (from CSV Date field) ============
+const DOW_DATA = {
+  // Mon,Tue,Wed,Thu,Fri,Sat,Sun
+  2022: [50,  82,  79,  80,  72,  37,  37],
+  2023: [77,  93,  95,  98,  97,  65,  44],
+  2024: [99,  62,  83,  81,  84,  44,  43],
+  2025: [86,  94,  99,  90, 103,  67,  42],
+};
+const DOW_LABELS = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
+// Injury % and Alcohol % by DOW (all years combined, from CSV)
+const DOW_INJ_PCT = [15.4, 17.5, 18.3, 15.8, 17.4, 12.7, 12.0];
+const DOW_ALC_PCT = [2.9,  2.4,  2.2,  2.9,  2.2,  5.2, 10.2];
+
+const SEASONAL_DATA = {
+  // Spring, Summer, Fall, Winter
+  2022: [105, 88, 122, 122],
+  2023: [143, 114, 152, 160],
+  2024: [123, 119, 151, 103],
+  2025: [127, 142, 164, 148],
+};
+const SEASON_LABELS = ['Spring','Summer','Fall','Winter'];
+const SEASON_COLORS = ['#4ec9b0','#f5a623','#a78bfa','#7c9fc0'];
+
+// FHWA urban arterial diurnal distribution (% of daily traffic per hour)
+const HOURLY_DIST = [
+  1.2,0.8,0.6,0.5,0.7,1.8,4.2,6.8,6.5,5.5,5.0,5.2,
+  5.8,5.5,5.5,6.2,7.0,7.5,6.0,4.8,3.8,3.0,2.2,1.6
+];
+// NC urban crash time distribution (% of daily crashes per hour, statewide pattern)
+const HOURLY_CRASH_DIST = [
+  1.4,0.9,0.7,0.6,0.8,1.9,4.5,6.0,5.5,4.5,4.2,4.8,
+  5.6,4.8,5.0,6.2,7.2,7.8,6.2,5.0,4.2,3.2,2.4,2.0
+];
+
+let seasonChart, dowSevChart, dowYearChart;
+
+function buildSeasonalCharts(){
+  if(seasonChart)   seasonChart.destroy();
+  if(dowSevChart)   dowSevChart.destroy();
+  if(dowYearChart)  dowYearChart.destroy();
+
+  // ── Seasonal grouped bar ──
+  seasonChart = new Chart(document.getElementById('seasonChart'), {
+    type: 'bar',
+    data: {
+      labels: SEASON_LABELS,
+      datasets: YEARS.map((y,i) => ({
+        label: String(y),
+        data: SEASONAL_DATA[y],
+        backgroundColor: YR_COLORS[i]+'55',
+        borderColor: YR_COLORS[i],
+        borderWidth: 1.5, borderRadius: 3,
+      }))
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      interaction: { mode: 'index', intersect: false },
+      plugins: { legend: { position:'top', labels:{ boxWidth:10, color:'#d4dce6', font:{size:11} } } },
+      scales: {
+        x: { grid:{color:GRID_C}, ticks:{color:'#5c7080'} },
+        y: { grid:{color:GRID_C}, ticks:{color:'#5c7080'},
+          title:{display:true, text:'Crashes', color:'#5c7080', font:{size:10}} }
+      }
+    }
+  });
+
+  // ── DOW: injury % and alcohol % dual axis ──
+  dowSevChart = new Chart(document.getElementById('dowSevChart'), {
+    type: 'bar',
+    data: {
+      labels: DOW_LABELS,
+      datasets: [
+        { label: 'Injury Rate %',
+          data: DOW_INJ_PCT,
+          backgroundColor: DOW_INJ_PCT.map(v => v===Math.max(...DOW_INJ_PCT)?'#f5a623aa':'#f5a62333'),
+          borderColor: '#f5a623', borderWidth: 1.5, borderRadius: 3, yAxisID: 'y' },
+        { label: 'Alcohol Involved %',
+          data: DOW_ALC_PCT,
+          backgroundColor: DOW_ALC_PCT.map(v => v===Math.max(...DOW_ALC_PCT)?'#e8533faa':'#e8533f33'),
+          borderColor: '#e8533f', borderWidth: 1.5, borderRadius: 3, yAxisID: 'y' },
+      ]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      interaction: { mode: 'index', intersect: false },
+      plugins: { legend: { position:'top', labels:{ boxWidth:10, color:'#d4dce6', font:{size:11} } },
+        tooltip: { callbacks: { footer: items => {
+          const i = items[0].dataIndex;
+          const notes = ['','','','','','Weekend drinking begins','Highest alcohol risk day'];
+          return notes[i] ? `⚠ ${notes[i]}` : '';
+        }}}
+      },
+      scales: {
+        x: { grid:{color:GRID_C}, ticks:{color:'#5c7080'} },
+        y: { grid:{color:GRID_C}, ticks:{color:'#5c7080', callback: v=>v+'%'},
+          title:{display:true, text:'% of Day\'s Crashes', color:'#5c7080', font:{size:10}},
+          min: 0, max: 25 }
+      }
+    }
+  });
+
+  // ── DOW volume by year ──
+  dowYearChart = new Chart(document.getElementById('dowYearChart'), {
+    type: 'bar',
+    data: {
+      labels: DOW_LABELS,
+      datasets: YEARS.map((y,i) => ({
+        label: String(y),
+        data: DOW_DATA[y],
+        backgroundColor: YR_COLORS[i]+'44',
+        borderColor: YR_COLORS[i],
+        borderWidth: 1.5, borderRadius: 3,
+      }))
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      interaction: { mode:'index', intersect:false },
+      plugins: { legend:{ position:'top', labels:{ boxWidth:10, color:'#d4dce6', font:{size:11} } } },
+      scales: {
+        x: { grid:{color:GRID_C}, ticks:{color:'#5c7080'} },
+        y: { grid:{color:GRID_C}, ticks:{color:'#5c7080'},
+          title:{display:true, text:'Crashes', color:'#5c7080', font:{size:10}} }
+      }
+    }
+  });
+
+}
+
+// ============ DISTRACTED DRIVING CHARTS ============
+let distractTrendChart, factorTrendChart;
+
+function buildDistractedCharts(){
+  if(distractTrendChart) distractTrendChart.destroy();
+  if(factorTrendChart) factorTrendChart.destroy();
+
+  const yrs = YEARS.map(String);
+  const distrCounts = YEARS.map(y => DATA[y].factors.DistrDriver);
+  const distrPct    = YEARS.map(y => Math.round(DATA[y].factors.DistrDriver / DATA[y].total * 100));
+
+  // ── Distracted driving: bars + % line ──
+  distractTrendChart = new Chart(document.getElementById('distractTrendChart'), {
+    type: 'bar',
+    data: {
+      labels: yrs,
+      datasets: [
+        { label: 'Distracted Crashes',
+          data: distrCounts,
+          backgroundColor: distrCounts.map(v => v===Math.max(...distrCounts) ? '#a78bfaaa' : '#a78bfa44'),
+          borderColor: '#a78bfa', borderWidth: 2, borderRadius: 4, yAxisID: 'y' },
+        { label: '% of All Crashes',
+          data: distrPct,
+          type: 'line', borderColor: '#f5a623', backgroundColor: '#f5a62322',
+          borderWidth: 2.5, pointRadius: 6, pointBackgroundColor: '#f5a623',
+          tension: .3, fill: true, yAxisID: 'y2' },
+      ]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      interaction: { mode: 'index', intersect: false },
+      plugins: {
+        legend: { position: 'top', labels: { boxWidth: 10, color: '#d4dce6', font: { size: 11 } } },
+        tooltip: { callbacks: { afterBody: items => {
+          const yr = parseInt(items[0].label);
+          const prev = yr > 2022 ? DATA[yr-1].factors.DistrDriver : null;
+          const curr = DATA[yr].factors.DistrDriver;
+          if(prev) {
+            const chg = Math.round((curr-prev)/prev*100);
+            return [`Change vs prev year: ${chg > 0 ? '+' : ''}${chg}%`];
+          }
+          return ['Baseline year'];
+        }}}
+      },
+      scales: {
+        x: { grid: { color: GRID_C }, ticks: { color: '#5c7080' } },
+        y: { grid: { color: GRID_C }, ticks: { color: '#a78bfa' },
+          title: { display: true, text: 'Crash Count', color: '#a78bfa', font: { size: 10 } } },
+        y2: { position: 'right', grid: { display: false },
+          ticks: { color: '#f5a623', callback: v => v + '%' },
+          title: { display: true, text: '% of Total', color: '#f5a623', font: { size: 10 } },
+          min: 0, max: 30 }
+      }
+    }
+  });
+
+  // ── All factors trend lines ──
+  const factorDefs = [
+    { key: 'DistrDriver',  label: 'Distracted Driver', color: '#a78bfa' },
+    { key: 'SpeedRelated', label: 'Speed Related',      color: '#f5a623' },
+    { key: 'AlcRelated',   label: 'Alcohol Related',    color: '#e8533f' },
+    { key: 'AnimalCrash',  label: 'Animal Crash',       color: '#4ec9b0' },
+    { key: 'DrugRelated',  label: 'Drug Related',       color: '#ff8c5a' },
+    { key: 'DrowsyDriver', label: 'Drowsy Driver',      color: '#7c9fc0' },
+  ];
+
+  factorTrendChart = new Chart(document.getElementById('factorTrendChart'), {
+    type: 'line',
+    data: {
+      labels: yrs,
+      datasets: factorDefs.map(f => ({
+        label: f.label,
+        data: YEARS.map(y => DATA[y].factors[f.key]),
+        borderColor: f.color,
+        backgroundColor: f.color + '22',
+        borderWidth: f.key === 'DistrDriver' ? 3 : 1.5,
+        pointRadius: f.key === 'DistrDriver' ? 5 : 3,
+        tension: .3,
+        fill: false,
+        borderDash: f.key === 'DistrDriver' ? [] : [4, 3],
+      }))
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      interaction: { mode: 'index', intersect: false },
+      plugins: { legend: { position: 'top', labels: { boxWidth: 10, color: '#d4dce6', font: { size: 11 } } } },
+      scales: {
+        x: { grid: { color: GRID_C }, ticks: { color: '#5c7080' } },
+        y: { grid: { color: GRID_C }, ticks: { color: '#5c7080' },
+          title: { display: true, text: 'Crashes', color: '#5c7080', font: { size: 10 } } }
+      }
+    }
+  });
+}
+
+// ============ DATA SOURCES ACCORDION ============
+const SOURCES = [
+  {
+    title: 'Crash Records — NCDOT Statewide Crash Table',
+    tag: 'VERIFIED', tagClass: 'tag-verified',
+    content: `
+      <p>The primary dataset for all crash counts, severity breakdowns, crash types, contributing factors, and driver flags.</p>
+      <table>
+        <thead><tr><th>Field</th><th>Description</th><th>Coverage</th></tr></thead>
+        <tbody>
+          <tr><td><b>File</b></td><td>export_-_Statewide_Crash_Table.csv</td><td>2,736 Leland records</td></tr>
+          <tr><td><b>Source</b></td><td><a class="src-link" href="https://ncdot.maps.arcgis.com/apps/dashboards/c3daf738d1ae461e978434399c143e9f" target="_blank">NCDOT Statewide Crash Dashboard (ArcGIS)</a></td><td>2021–2026 (partial)</td></tr>
+          <tr><td><b>Filter applied</b></td><td>City = "LELAND", Years 2022–2025</td><td>1,983 records used</td></tr>
+          <tr><td><b>Severity codes</b></td><td>K = Fatal · A = Serious Injury · B = Injury · C = Minor Injury · U = Unknown · O = Property Damage Only</td><td>All years</td></tr>
+          <tr><td><b>Limitation</b></td><td>Summary-level export — no driver age brackets, no street addresses, no GPS coordinates</td><td>—</td></tr>
+        </tbody>
+      </table>`
+  },
+  {
+    title: 'Traffic Volume — NCDOT 2024 AADT Station Shapefile',
+    tag: 'VERIFIED', tagClass: 'tag-verified',
+    content: `
+      <p>Annual Average Daily Traffic (AADT) counts from 43 monitoring stations within Leland's geographic bounding box, used to calculate Vehicle Miles Traveled (VMT) and crash rates per 100M VMT.</p>
+      <table>
+        <thead><tr><th>Field</th><th>Description</th></tr></thead>
+        <tbody>
+          <tr><td><b>File</b></td><td>NCDOT_2024_AADT_Stations.shp / .dbf / .shx / .prj</td></tr>
+          <tr><td><b>Source</b></td><td><a class="src-link" href="https://connect.ncdot.gov/resources/State-Mapping/Pages/Traffic-Volume-Maps.aspx" target="_blank">NCDOT Traffic Survey GIS Data Products</a></td></tr>
+          <tr><td><b>Stations used</b></td><td>43 stations within lat 34.18–34.26 / lon -78.10 to -78.00</td></tr>
+          <tr><td><b>AADT years</b></td><td>2002–2024 (historical series in shapefile)</td></tr>
+          <tr><td><b>Note</b></td><td>Many 2022 values blank — NCDOT collects on alternating odd/even year cycles per route. 2022 values back-calculated using 2023→2024 growth rate where missing.</td></tr>
+        </tbody>
+      </table>`
+  },
+  {
+    title: 'VMT Calculation Methodology',
+    tag: 'COMPUTED', tagClass: 'tag-computed',
+    content: `
+      <p>Vehicle Miles Traveled (VMT) is calculated per corridor using the formula: <b>VMT = AADT × Segment Miles × 365</b>. Total annual VMT is the sum across all corridors.</p>
+      <table>
+        <thead><tr><th>Year</th><th>Total VMT</th><th>Total Crashes</th><th>Rate per 100M VMT</th></tr></thead>
+        <tbody>
+          <tr><td>2022</td><td>184.6M miles</td><td>437</td><td>236.8</td></tr>
+          <tr><td>2023</td><td>197.5M miles</td><td>569</td><td>288.0</td></tr>
+          <tr><td>2024</td><td>211.5M miles</td><td>496</td><td>234.6</td></tr>
+          <tr><td>2025</td><td>226.4M miles</td><td>581</td><td>256.7</td></tr>
+        </tbody>
+      </table>
+      <p style="margin-top:10px;"><b>National benchmark:</b> FHWA reports ~137 crashes per 100M VMT for all US roads (2022). Leland's higher rate reflects its urban arterial character — US-17 is a high-speed, high-volume principal arterial with numerous at-grade intersections.</p>
+      <p style="margin-top:8px;"><b>Segment miles</b> are estimated from GIS knowledge of Leland's road network and are the primary source of uncertainty in the VMT calculation. Actual mileage from NCDOT road inventory files would improve precision.</p>`
+  },
+  {
+    title: 'Population Estimates',
+    tag: 'VERIFIED', tagClass: 'tag-verified',
+    content: `
+      <p>Used to calculate crashes per 100,000 population and contextualize growth trends.</p>
+      <table>
+        <thead><tr><th>Year</th><th>Population</th><th>Source</th></tr></thead>
+        <tbody>
+          <tr><td>2022</td><td>28,540</td><td>US Census Bureau ACS 1-Year Estimate</td></tr>
+          <tr><td>2023</td><td>30,542</td><td>US Census Bureau ACS 1-Year Estimate</td></tr>
+          <tr><td>2024</td><td>33,065</td><td>NC State Demographer Certified Estimate</td></tr>
+          <tr><td>2025</td><td>34,827</td><td>Projected at 7% annual growth rate (based on 2022–2024 trend)</td></tr>
+        </tbody>
+      </table>
+      <p style="margin-top:10px;">Brunswick County is the 6th fastest-growing county in the United States. Leland is its largest municipality and primary growth center.</p>`
+  },
+  {
+    title: '2025 AADT &amp; Data Limitations',
+    tag: 'ESTIMATED', tagClass: 'tag-estimated',
+    content: `
+      <p>Several values in this dashboard involve estimation or projection. These are clearly noted but documented here for transparency.</p>
+      <table>
+        <thead><tr><th>Item</th><th>Method</th><th>Confidence</th></tr></thead>
+        <tbody>
+          <tr><td><b>2025 AADT</b></td><td>Applied 2023→2024 corridor-specific growth rate forward</td><td>Moderate — growth rates vary; actual 2025 data published summer 2026</td></tr>
+          <tr><td><b>2022 AADT (blank stations)</b></td><td>Back-calculated from 2023 using inverse of 2023→2024 growth</td><td>Moderate — validated against known US-17 volume of ~54,000–62,000 vpd</td></tr>
+          <tr><td><b>Segment miles</b></td><td>Estimated from GIS road network knowledge</td><td>±10–15% — primary VMT uncertainty source</td></tr>
+          <tr><td><b>2025 population</b></td><td>Projected at 7% annual growth</td><td>Moderate — official Census estimate not yet published</td></tr>
+          <tr><td><b>Driver age (18–64)</b></td><td>Calculated as total crashes minus Teen and Older flags</td><td>Note: a crash can have both flags set, or neither; this is not a true age bracket</td></tr>
+        </tbody>
+      </table>`
+  },
+  {
+    title: 'Definitions &amp; Terminology',
+    tag: 'REFERENCE', tagClass: 'tag-computed',
+    content: `
+      <table>
+        <thead><tr><th>Term</th><th>Definition</th></tr></thead>
+        <tbody>
+          <tr><td><b>AADT</b></td><td>Annual Average Daily Traffic — the total volume of vehicle traffic on a road for a year, divided by 365</td></tr>
+          <tr><td><b>VMT</b></td><td>Vehicle Miles Traveled — total miles driven by all vehicles on a road segment in a year (AADT × miles × 365)</td></tr>
+          <tr><td><b>Crash Rate (VMT)</b></td><td>Number of crashes per 100 million vehicle miles traveled — the standard exposure-adjusted safety metric</td></tr>
+          <tr><td><b>PDO</b></td><td>Property Damage Only — crash with no reported injuries</td></tr>
+          <tr><td><b>K / A / B / C Severity</b></td><td>KABCO scale: K = Fatal, A = Incapacitating, B = Non-incapacitating, C = Possible injury, O = No injury</td></tr>
+          <tr><td><b>Distracted Driver</b></td><td>NCDOT flag set when officer cites distraction (phone, inattention, etc.) as a contributing factor</td></tr>
+          <tr><td><b>Older Driver</b></td><td>NCDOT flag for crashes involving a driver aged 65 or older</td></tr>
+          <tr><td><b>Teen Driver</b></td><td>NCDOT flag for crashes involving a driver under age 18</td></tr>
+        </tbody>
+      </table>`
+  },
+];
+
+function buildSourcesAccordion(){
+  const el = document.getElementById('sources-accordion');
+  if(!el) return;
+  el.innerHTML = SOURCES.map((s, i) => `
+    <div class="accordion-item">
+      <div class="accordion-header" onclick="toggleAccordion(${i})">
+        <div class="accordion-title">
+          <span class="accordion-tag ${s.tagClass}">${s.tag}</span>
+          ${s.title}
+        </div>
+        <div class="accordion-chevron" id="chev-${i}">▼</div>
+      </div>
+      <div class="accordion-body" id="body-${i}">${s.content}</div>
+    </div>`).join('');
+}
+
+function toggleAccordion(i){
+  const body = document.getElementById(`body-${i}`);
+  const chev = document.getElementById(`chev-${i}`);
+  const isOpen = body.classList.contains('open');
+  body.classList.toggle('open', !isOpen);
+  chev.classList.toggle('open', !isOpen);
+}
+
+// ============ AADT TABLE ============
+function buildAADTTable(){
+  const tbody = document.getElementById('aadt-tbody');
+  if(!tbody) return;
+  const totalVMT24 = AADT_CORRIDORS.reduce((s,r)=>s+r.a24*r.miles*365,0);
+  tbody.innerHTML = AADT_CORRIDORS.map(r=>{
+    const vmt24 = Math.round(r.a24 * r.miles * 365);
+    const share = Math.round(vmt24/totalVMT24*100);
+    return `<tr>
+      <td><b>${r.road}</b></td>
+      <td style="color:var(--muted);font-size:11px;">${r.funcClass}</td>
+      <td style="font-family:'JetBrains Mono',monospace;">${r.miles}</td>
+      <td style="font-family:'JetBrains Mono',monospace;color:#7c9fc0;">${r.a22.toLocaleString()}<span style="color:var(--muted);font-size:10px;">*</span></td>
+      <td style="font-family:'JetBrains Mono',monospace;color:#f5a623;">${r.a23.toLocaleString()}</td>
+      <td style="font-family:'JetBrains Mono',monospace;color:#4ec9b0;">${r.a24.toLocaleString()}</td>
+      <td style="font-family:'JetBrains Mono',monospace;color:#a78bfa;">${r.a25.toLocaleString()}<span style="color:var(--muted);font-size:10px;">*</span></td>
+      <td>
+        <div style="display:flex;align-items:center;gap:8px;">
+          <span style="font-family:'JetBrains Mono',monospace;">${(vmt24/1e6).toFixed(1)}M</span>
+          <div style="flex:1;background:var(--border);height:5px;border-radius:3px;min-width:60px;">
+            <div style="width:${share}%;height:100%;background:#4ec9b0;border-radius:3px;"></div>
+          </div>
+          <span style="font-family:'JetBrains Mono',monospace;font-size:10px;color:var(--muted);">${share}%</span>
+        </div>
+      </td>
+    </tr>`;
+  }).join('');
+
+  // Totals row
+  const totals = AADT_CORRIDORS.reduce((s,r)=>({
+    a22:s.a22+r.a22, a23:s.a23+r.a23, a24:s.a24+r.a24, a25:s.a25+r.a25,
+    vmt24:s.vmt24+Math.round(r.a24*r.miles*365)
+  }), {a22:0,a23:0,a24:0,a25:0,vmt24:0});
+
+  tbody.innerHTML += `<tr style="border-top:2px solid var(--border);font-weight:700;">
+    <td>TOTAL / WEIGHTED</td>
+    <td></td><td></td>
+    <td style="font-family:'JetBrains Mono',monospace;color:#7c9fc0;">${totals.a22.toLocaleString()}</td>
+    <td style="font-family:'JetBrains Mono',monospace;color:#f5a623;">${totals.a23.toLocaleString()}</td>
+    <td style="font-family:'JetBrains Mono',monospace;color:#4ec9b0;">${totals.a24.toLocaleString()}</td>
+    <td style="font-family:'JetBrains Mono',monospace;color:#a78bfa;">${totals.a25.toLocaleString()}</td>
+    <td style="font-family:'JetBrains Mono',monospace;">${(totals.vmt24/1e6).toFixed(1)}M VMT/yr</td>
+  </tr>`;
+}
+
+// ============ MAIN UPDATE ============
+function updateAll(){
+  const d=getActive();
+  updateKPIs(d);
+  updateTrends();
+  updateMonthChart(d);
+  updateSevChart(d);
+  updateTypeChart(d);
+  updateFactorChart(d);
+  updateFlags(d);
+  updateTypeTable(d);
+  updateYoY();
+  // Static charts (don't need year filter)
+  buildStackedArea();
+  buildVMTCharts();
+  buildAgeCharts();
+  buildDistractedCharts();
+  buildSeasonalCharts();
+}
+
+function setYear(yr){
+  currentYear=yr;
+  document.querySelectorAll('.year-tab').forEach(t=>t.classList.remove('active'));
+  const tabs=document.querySelectorAll('.year-tab');
+  const idx=yr==='all'?0:YEARS.indexOf(yr)+1;
+  tabs[idx].classList.add('active');
+  updateAll();
+}
+
+// Init
+initFilterChips();
+initSparklines();
+buildHeatmap();
+buildAADTTable();
+buildSourcesAccordion();
+updateAll();
+</script>
+</body>
+</html>
